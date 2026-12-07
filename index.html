@@ -9,7 +9,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
 :root{--bg:#090710;--card:#171020;--purple:#9b5cff;--light:#c69aff;--muted:#a99bb9;--border:#30243f;}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:white;font-family:Cairo,Tahoma,sans-serif;}
+body{
+  :0;background:var(--bg);color:white;font-family:Cairo,Tahoma,sans-serif;}
 button,input,select{font-family:inherit}
 button{cursor:pointer;color:white}
 header{position:sticky;top:0;z-index:10;background:#100b18;border-bottom:1px solid var(--border);padding:12px 18px;display:flex;align-items:center;gap:12px;}
@@ -140,37 +141,32 @@ if(currentPage==='leagues'){document.getElementById('search').oninput=e=>{let q=
 function changeTab(tab){selectedTab=tab;render();loadSeason();}
 function changeSeason(){selectedSeason=parseInt(document.getElementById('season').value);loadSeason();}
 function saveKey(){apiKey=document.getElementById('apiKey')?.value?.trim()||'';localStorage.setItem('A22_API',apiKey);alert('تم حفظ المفتاح');}
-function espnLeague(code){let map={PL:'eng.1',PD:'esp.1',SA:'ita.1',BL1:'ger.1',FL1:'fra.1',DED:'ned.1',PPL:'por.1',CL:'uefa.champions',EL:'uefa.europa',BSA:'bra.1'};return map[code]||'eng.1';}
-function getStat(entry,name){let s=(entry.stats||[]).find(x=>x.name===name);return s?parseInt(s.value):0;}
+function tsdbId(code){let m={PL:4328,PD:4335,BL1:4331,SA:4332,FL1:4334,DED:4337,PPL:4344,CL:4480,BSA:4329};return m[code]||4328;}
+function tsdbName(code){let m={PL:'English Premier League',PD:'Spanish La Liga',BL1:'German Bundesliga',SA:'Italian Serie A',FL1:'French Ligue 1',DED:'Dutch Eredivisie',PPL:'Portuguese Primeira Liga',CL:'UEFA Champions League',BSA:'Brazilian Serie A'};return m[code]||'English Premier League';}
 async function requestAPI(path){
-let m=path.match(/competitions\/([^\/]+)\/(matches|standings|teams)\?season=(\d+)/);
-if(!m) throw new Error('رابط غير مدعوم');
-let code=m[1], kind=m[2], season=parseInt(m[3]);
-let lg=espnLeague(code);
+let mm=path.match(/competitions\/([^\/]+)\/(matches|standings|teams)\?season=(\d+)/);
+if(!mm) throw new Error('رابط غير مدعوم');
+let code=mm[1],kind=mm[2],season=parseInt(mm[3]);
+let id=tsdbId(code);let s=season+'-'+(season+1);
 if(kind==='matches'){
-let url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+lg+'/scoreboard?dates='+season+'0801-'+(season+1)+'0630&limit=1000';
-let res=await fetch(url);if(!res.ok) throw new Error('تعذر تحميل المباريات');
+let res=await fetch('https://www.thesportsdb.com/api/v1/json/3/eventsseason.php?id='+id+'&s='+s);
+if(!res.ok) throw new Error('تعذر تحميل المباريات');
 let j=await res.json();
-let list=(j.events||[]).map(e=>{
-let c=e.competitions[0];let home=c.competitors.find(x=>x.homeAway==='home');let away=c.competitors.find(x=>x.homeAway==='away');
-return {utcDate:e.date,competition:{name:league().name},status:e.status.type.state==='pre'?'SCHEDULED':e.status.type.state==='in'?'IN_PLAY':'FINISHED',homeTeam:{name:home.team.displayName,crest:home.team.logo},awayTeam:{name:away.team.displayName,crest:away.team.logo},score:{fullTime:{home:home.score?parseInt(home.score):null,away:away.score?parseInt(away.score):null}}};
-});
+let list=(j.events||[]).map(e=>({utcDate:e.dateEvent+'T'+(e.strTime||'15:00:00')+'Z',competition:{name:league().name},status:e.strStatus==='Match Finished'?'FINISHED':e.strStatus==='In Play'?'IN_PLAY':'SCHEDULED',homeTeam:{name:e.strHomeTeam,crest:e.strHomeTeamBadge},awayTeam:{name:e.strAwayTeam,crest:e.strAwayTeamBadge},score:{fullTime:{home:e.intHomeScore!=null?parseInt(e.intHomeScore):null,away:e.intAwayScore!=null?parseInt(e.intAwayScore):null}}}));
 return {matches:list};
 }
 if(kind==='standings'){
-let url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+lg+'/standings?season='+season+'&type=0';
-let res=await fetch(url);if(!res.ok) throw new Error('تعذر تحميل الترتيب');
+let res=await fetch('https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l='+id+'&s='+s);
+if(!res.ok) throw new Error('تعذر تحميل الترتيب');
 let j=await res.json();
-let entries=(j.children&&j.children[0]&&j.children[0].standings&&j.children[0].standings.entries)||(j.children&&j.children[0]&&j.children[0].standings&&j.children[0].standings[0]&&j.children[0].standings[0].entries)||[];
-let table=entries.map(en=>({team:{name:en.team.displayName,crest:en.team.logos&&en.team.logos[0]?en.team.logos[0].href:''},playedGames:getStat(en,'gamesPlayed'),won:getStat(en,'wins'),draw:getStat(en,'ties'),lost:getStat(en,'losses'),points:getStat(en,'points')}));
+let table=(j.table||[]).map(t=>({team:{name:t.strTeam,crest:t.strBadge},playedGames:parseInt(t.intPlayed||0),won:parseInt(t.intWin||0),draw:parseInt(t.intDraw||0),lost:parseInt(t.intLoss||0),points:parseInt(t.intPoints||0)}));
 return {standings:[{table:table}]};
 }
 if(kind==='teams'){
-let url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+lg+'/teams?limit=100';
-let res=await fetch(url);if(!res.ok) throw new Error('تعذر تحميل الفرق');
+let res=await fetch('https://www.thesportsdb.com/api/v1/json/3/search_all_teams.php?l='+encodeURIComponent(tsdbName(code)));
+if(!res.ok) throw new Error('تعذر تحميل الفرق');
 let j=await res.json();
-let arr=((j.sports&&j.sports[0]&&j.sports[0].leagues&&j.sports[0].leagues[0]&&j.sports[0].leagues[0].teams)||[]);
-let list=arr.map(x=>({name:x.team.displayName,crest:x.team.logos&&x.team.logos[0]?x.team.logos[0].href:''}));
+let list=(j.teams||[]).map(t=>({name:t.strTeam,crest:t.strBadge}));
 return {teams:list};
 }
 throw new Error('نوع غير مدعوم');
