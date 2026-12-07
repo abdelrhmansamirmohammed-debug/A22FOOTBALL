@@ -662,8 +662,6 @@ let response=await fetch(url,{headers:{'X-Auth-Token':apiKey}});
 if(!response.ok)throw new Error('تعذر تحميل البيانات، راجع المفتاح أو صلاحية الخطة.');
 return response.json();
 }
-}
-
 async function loadSeason(){
 if(currentPage!=='seasons')return;
 
