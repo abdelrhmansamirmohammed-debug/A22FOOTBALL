@@ -656,15 +656,12 @@ alert('تم حفظ المفتاح');
 }
 
 async function requestAPI(path){
-if(!apiKey)throw new Error('أضف API KEY من الإعدادات أولاً.');
-
-let response=await fetch(API+path,{
-headers:{'X-Auth-Token':apiKey}
-});
-
-if(!response.ok)throw new Error('تعذر تحميل البيانات. راجع المفتاح أو صلاحية الموسم.');
-
+if(!apiKey)throw new Error('من فضلك أدخل API KEY أولاً.');
+let url='https://corsproxy.io/?url='+encodeURIComponent(API+path);
+let response=await fetch(url,{headers:{'X-Auth-Token':apiKey}});
+if(!response.ok)throw new Error('تعذر تحميل البيانات، راجع المفتاح أو صلاحية الخطة.');
 return response.json();
+}
 }
 
 async function loadSeason(){
